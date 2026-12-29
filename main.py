@@ -1,6 +1,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+
 from algorithm.preprocessing import (
 load_fingerprint, 
 	normalize_fingerprint, 
@@ -9,6 +10,7 @@ load_fingerprint,
 	estimate_ridge_frequency,
 	enhance_fingerprint,
 	binarize_fingerprint,
+	skeletonize_fingerprint
 )
 
 def main():
@@ -40,8 +42,11 @@ def main():
 	# Convert the enhanced fingerprint into a binary ridge map.
 	binary = binarize_fingerprint(enhanced, roi_mask)
 
+	# Thin the binary fingerprint ridges to one-pixel-wide lines.
+	skeleton = skeletonize_fingerprint(binary, roi_mask)
+
 	# Display the intermediate preprocessing results.
-	fig, axes = plt.subplots(2, 4, figsize=(18, 9))
+	fig, axes = plt.subplots(3, 3, figsize=(15, 14))
 	axes = axes.ravel()
 
 	images = [image, normalized, roi_mask, segmented]
@@ -110,6 +115,16 @@ def main():
 	# Display the binarized fingerprint with white ridges on a black background.
 	axes[7].imshow(binary, cmap="gray", vmin=0, vmax=255)
 	axes[7].set_title("Binarized Fingerprint")
+
+	# Display the skeletonized fingerprint.
+	axes[8].imshow(
+		skeleton,
+		cmap="gray",
+		vmin=0,
+		vmax=255,
+		interpolation="nearest"
+	)
+	axes[8].set_title("Skeletonized Fingerprint")
 
 	for ax in axes:
 			ax.axis("off")

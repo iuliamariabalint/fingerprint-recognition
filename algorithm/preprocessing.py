@@ -1,5 +1,6 @@
 
 from pathlib import Path
+from skimage.morphology import skeletonize
 
 import cv2
 import numpy as np
@@ -429,3 +430,27 @@ def binarize_fingerprint(
     binary[roi_mask == 0] = 0
 
     return binary
+
+
+def skeletonize_fingerprint(
+    binary_image: np.ndarray,
+    roi_mask: np.ndarray
+) -> np.ndarray:
+    """Reduce fingerprint ridges to one-pixel-wide lines."""
+
+    if binary_image.ndim != 2:
+        raise ValueError("Expected a grayscale binary image.")
+
+    if binary_image.shape != roi_mask.shape:
+        raise ValueError("Binary image and ROI mask must have the same shape.")
+
+    # Convert white ridge pixels into boolean foreground values.
+    ridges = (binary_image > 0) & (roi_mask > 0)
+
+    # Thin the ridges while preserving their connectivity.
+    skeleton = skeletonize(ridges)
+
+    # Convert the boolean skeleton back to an 8-bit binary image.
+    skeleton_image = skeleton.astype(np.uint8) * 255
+
+    return skeleton_image
