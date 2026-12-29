@@ -14,7 +14,8 @@ load_fingerprint,
 )
 from algorithm.minutiae import (
     extract_minutiae,
-    filter_minutiae_by_roi
+    filter_minutiae_by_roi,
+    filter_minutiae_by_proximity
 )
 
 def main():
@@ -56,18 +57,23 @@ def main():
 	endings = [m for m in minutiae if m.kind == "ending"]
 	bifurcations = [m for m in minutiae if m.kind == "bifurcation"]
 
-	print("Ridge endings:", len(endings))
-	print("Ridge bifurcations:", len(bifurcations))
-	print("Total minutiae:", len(minutiae))
-
 	# Remove minutiae located too close to the ROI boundary.
 	filtered_minutiae = filter_minutiae_by_roi(
 		minutiae, roi_mask
 	)
 
+	# Remove redundant minutiae located too close to each other.
+	proximity_filtered_minutiae = filter_minutiae_by_proximity(
+		filtered_minutiae,
+		min_distance=8.0
+	)
+
+	# Compare the number of minutiae after each filtering stage.
 	print("Raw minutiae:", len(minutiae))
-	print("Filtered minutiae:", len(filtered_minutiae))
-	print("Removed minutiae:", len(minutiae) - len(filtered_minutiae))
+	print("ROI-filtered minutiae:", len(filtered_minutiae))
+	print("Proximity-filtered minutiae:", len(proximity_filtered_minutiae))
+	print("Removed by proximity:",len(filtered_minutiae) - len(proximity_filtered_minutiae))
+
 	# Display the intermediate preprocessing results.
 	fig, axes = plt.subplots(3, 3, figsize=(15, 14))
 	axes = axes.ravel()
@@ -154,12 +160,13 @@ def main():
 
 	plt.tight_layout()
 
-	# Compare raw and ROI-filtered minutiae.
-	fig2, axes2 = plt.subplots(1, 2, figsize=(14, 7))
+	# Compare minutiae before and after each filtering stage.
+	fig2, axes2 = plt.subplots(1, 3, figsize=(18, 7))
 
 	results = [
 		(minutiae, "Raw Minutiae"),
-		(filtered_minutiae, "ROI-Filtered Minutiae")
+		(filtered_minutiae, "ROI-Filtered Minutiae"),
+		(proximity_filtered_minutiae, "Proximity-Filtered Minutiae")
 	]
 
 	for ax, (points, title) in zip(axes2, results):

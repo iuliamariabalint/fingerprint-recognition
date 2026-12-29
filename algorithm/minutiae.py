@@ -132,3 +132,41 @@ def filter_minutiae_by_roi(
     ]
 
     return filtered_minutiae
+
+
+def filter_minutiae_by_proximity(
+    minutiae: list[Minutia],
+    min_distance: float = 8.0
+) -> list[Minutia]:
+    """Remove closely spaced minutiae of the same type."""
+
+    if min_distance < 0:
+        raise ValueError("Minimum distance cannot be negative.")
+
+    filtered_minutiae = []
+    min_distance_squared = min_distance ** 2
+
+    # Check each minutia against previously accepted minutiae.
+    for minutia in minutiae:
+        is_duplicate = False
+
+        for existing in filtered_minutiae:
+            # Compare only minutiae of the same type.
+            if minutia.kind != existing.kind:
+                continue
+
+            # Calculate the squared Euclidean distance between minutiae.
+            distance_squared = (
+                (minutia.x - existing.x) ** 2
+                + (minutia.y - existing.y) ** 2
+            )
+
+            # Reject minutiae located too close to an accepted one.
+            if distance_squared < min_distance_squared:
+                is_duplicate = True
+                break
+
+        if not is_duplicate:
+            filtered_minutiae.append(minutia)
+
+    return filtered_minutiae
