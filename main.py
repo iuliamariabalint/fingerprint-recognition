@@ -7,6 +7,7 @@ normalize_fingerprint,
 segment_fingerprint,
 estimate_ridge_orientation,
 estimate_ridge_frequency,
+enhance_fingerprint
 )
 
 def main():
@@ -29,8 +30,14 @@ def main():
 	frequency = estimate_ridge_frequency(
 			normalized, roi_mask, orientation
 	)
+
+	# Enhance fingerprint ridges using adaptive Gabor filtering.
+	enhanced = enhance_fingerprint(
+		normalized, roi_mask, orientation, frequency
+	)
+
 	# Display the intermediate preprocessing results.
-	fig, axes = plt.subplots(2, 3, figsize=(15, 9))
+	fig, axes = plt.subplots(2, 4, figsize=(18, 9))
 	axes = axes.ravel()
 
 	images = [image, normalized, roi_mask, segmented]
@@ -92,7 +99,13 @@ def main():
 		fraction=0.046,
 		pad=0.04
 	)
+	# Display the fingerprint after Gabor enhancement.
+	axes[6].imshow(enhanced, cmap="gray", vmin=0, vmax=255)
+	axes[6].set_title("Gabor Enhanced Image")
 
+	# Hide the remaining unused subplot.
+	axes[7].axis("off")
+	
 	for ax in axes:
 			ax.axis("off")
 

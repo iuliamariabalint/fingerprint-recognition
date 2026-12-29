@@ -251,3 +251,145 @@ def estimate_ridge_frequency(
                 )
 
     return frequency
+
+
+def enhance_fingerprint(
+    image: np.ndarray,
+    roi_mask: np.ndarray,
+    orientation: np.ndarray,
+    frequency: np.ndarray,
+    block_size: int = 32,
+    kernel_size: int = 25,
+    sigma: float = 4.5,
+    gamma: float = 0.5
+) -> np.ndarray:
+    """Enhance fingerprint ridges using adaptive Gabor filtering."""
+
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    if not (
+        image.shape == roi_mask.shape
+        == orientation.shape == frequency.shape
+    ):
+        raise ValueError("All input arrays must have the same shape.")
+
+    if block_size < 2 or kernel_size <= 0 or kernel_size % 2 == 0:
+        raise ValueError("Invalid block or Gabor kernel size.")
+
+    # Use the median valid frequency when local estimation is unavailable.
+    valid_frequencies = frequency[
+        (roi_mask > 0) & (frequency > 0)
+    ]
+
+    if valid_frequencies.size == 0:
+        raise ValueError("No valid ridge frequencies detected.")
+
+    fallback_frequency = float(np.median(valid_frequencies))
+
+    height, width = image.shape
+    radius = kernel_size // 2
+
+    # Center intensities around zero for Gabor filtering.
+    image_float = image.astype(np.float32)
+    padded = cv2.copyMakeBorder(
+        image_float - 128,
+        radius, radius, radius, radius,
+        cv2.BORDER_REFLECT_101
+    )
+
+    # Accumulate filtered values and their blending weights.
+    response = np.zeros(image.shape, dtype=np.float32)
+    weights = np.zeros(image.shape, dtype=np.float32)
+
+    # Create a smooth weighting window for overlapping blocks.
+    window_1d = cv2.getGaussianKernel(
+        block_size, block_size / 2
+    )
+    window = (window_1d @ window_1d.T).astype(np.float32)
+    window /= window.max()
+
+    # Process overlapping blocks within the fingerprint region.
+    step = block_size // 2
+
+    for y0 in range(0, height, step):
+        for x0 in range(0, width, step):
+            y1 = min(y0 + block_size, height)
+            x1 = min(x0 + block_size, width)
+
+            block_mask = roi_mask[y0:y1, x0:x1] > 0
+
+            if not np.any(block_mask):
+                continue
+
+            # Estimate the representative ridge direction of the block.
+            angles = orientation[y0:y1, x0:x1][block_mask]
+
+            ridge_angle = 0.5 * np.arctan2(
+                np.mean(np.sin(2 * angles)),
+                np.mean(np.cos(2 * angles))
+            )
+
+            # Gabor theta is perpendicular to the ridge direction.
+            theta = float((ridge_angle + np.pi / 2) % np.pi)
+
+            # Determine the local ridge frequency.
+            block_frequencies = frequency[y0:y1, x0:x1][block_mask]
+            valid = block_frequencies[block_frequencies > 0]
+
+            local_frequency = (
+                float(np.median(valid))
+                if valid.size > 0
+                else fallback_frequency
+            )
+
+            wavelength = 1.0 / local_frequency
+
+            # Generate a Gabor kernel adapted to the local ridge pattern.
+            kernel = cv2.getGaborKernel(
+                (kernel_size, kernel_size),
+                sigma,
+                theta,
+                wavelength,
+                gamma,
+                psi=0,
+                ktype=cv2.CV_32F
+            )
+
+            # Remove the constant component and normalize the kernel.
+            kernel -= kernel.mean()
+            kernel /= np.sum(np.abs(kernel)) + 1e-8
+
+            # Filter the block together with its surrounding pixels.
+            patch = padded[
+                y0:y1 + 2 * radius,
+                x0:x1 + 2 * radius
+            ]
+
+            filtered = cv2.filter2D(
+                patch, -1, kernel
+            )[radius:radius + y1 - y0,
+              radius:radius + x1 - x0]
+
+            # Blend overlapping blocks to reduce boundary artifacts.
+            block_weights = window[:y1 - y0, :x1 - x0]
+
+            response[y0:y1, x0:x1] += filtered * block_weights
+            weights[y0:y1, x0:x1] += block_weights
+
+    # Calculate the weighted average of all filter responses.
+    response /= np.maximum(weights, 1e-6)
+
+    # Combine the enhanced response with the original normalized image.
+    filtered_image = np.clip(128 + 2.0 * response, 0, 255)
+
+    enhanced = (
+        0.35 * image_float + 0.65 * filtered_image
+    )
+
+    # Keep the background white and return a grayscale image.
+    enhanced = np.clip(enhanced, 0, 255).astype(np.uint8)
+    enhanced[roi_mask == 0] = 255
+
+    return enhanced
+
