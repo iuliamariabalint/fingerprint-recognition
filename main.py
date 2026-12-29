@@ -12,6 +12,7 @@ load_fingerprint,
 	binarize_fingerprint,
 	skeletonize_fingerprint
 )
+from algorithm.minutiae import extract_minutiae
 
 def main():
 	# Load and normalize a fingerprint from FVC2002 DB1_B.
@@ -44,6 +45,17 @@ def main():
 
 	# Thin the binary fingerprint ridges to one-pixel-wide lines.
 	skeleton = skeletonize_fingerprint(binary, roi_mask)
+
+	# Extract ridge endings and bifurcations from the skeleton.
+	minutiae = extract_minutiae(skeleton, orientation)
+
+	# Separate the detected minutiae by type.
+	endings = [m for m in minutiae if m.kind == "ending"]
+	bifurcations = [m for m in minutiae if m.kind == "bifurcation"]
+
+	print("Ridge endings:", len(endings))
+	print("Ridge bifurcations:", len(bifurcations))
+	print("Total minutiae:", len(minutiae))
 
 	# Display the intermediate preprocessing results.
 	fig, axes = plt.subplots(3, 3, figsize=(15, 14))
@@ -130,6 +142,41 @@ def main():
 			ax.axis("off")
 
 	plt.tight_layout()
+
+	# Display the extracted minutiae over the skeletonized fingerprint.
+	fig2, ax = plt.subplots(figsize=(8, 8))
+
+	ax.imshow(
+		skeleton,
+		cmap="gray",
+		vmin=0,
+		vmax=255,
+		interpolation="nearest"
+	)
+
+	# Mark ridge endings with red circles.
+	ax.scatter(
+		[m.x for m in endings],
+		[m.y for m in endings],
+		color="red",
+		s=18,
+		label="Ridge Endings"
+	)
+
+	# Mark bifurcations with blue circles.
+	ax.scatter(
+		[m.x for m in bifurcations],
+		[m.y for m in bifurcations],
+		color="deepskyblue",
+		s=18,
+		label="Ridge Bifurcations"
+	)
+
+	ax.set_title("Extracted Minutiae - Crossing Number")
+	ax.legend()
+	ax.axis("off")
+
+	fig2.tight_layout()
 	plt.show()
 
 if __name__ == "__main__":
