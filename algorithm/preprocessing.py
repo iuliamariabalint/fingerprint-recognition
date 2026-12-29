@@ -152,3 +152,102 @@ def estimate_ridge_orientation(
     orientation = np.mod(orientation, np.pi)
 
     return orientation
+
+
+def estimate_ridge_frequency(
+    image: np.ndarray,
+    roi_mask: np.ndarray,
+    orientation: np.ndarray,
+    block_size: int = 32,
+    min_wavelength: int = 5,
+    max_wavelength: int = 18
+) -> np.ndarray:
+    """Estimate local ridge frequency from distances between ridges."""
+
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    if image.shape != roi_mask.shape or image.shape != orientation.shape:
+        raise ValueError("Image, ROI mask and orientation must have the same shape.")
+
+    # Initialize the frequency map with zeros for unknown regions.
+    height, width = image.shape
+    frequency = np.zeros(image.shape, dtype=np.float32)
+    image_float = image.astype(np.float32)
+
+    # Define a sampling window across and along the ridge direction.
+    distance = np.arange(
+        -block_size // 2, block_size // 2, dtype=np.float32
+    )
+    across = np.arange(
+        -block_size // 4, block_size // 4, dtype=np.float32
+    )
+
+    # Process the fingerprint in non-overlapping blocks.
+    for y0 in range(0, height, block_size):
+        for x0 in range(0, width, block_size):
+            y1 = min(y0 + block_size, height)
+            x1 = min(x0 + block_size, width)
+
+            # Skip blocks containing mostly background pixels.
+            block_mask = roi_mask[y0:y1, x0:x1]
+
+            if np.mean(block_mask > 0) < 0.8:
+                continue
+
+            # Obtain the ridge orientation at the block center.
+            y = (y0 + y1) // 2
+            x = (x0 + x1) // 2
+            angle = orientation[y, x]
+
+            # Sample intensities perpendicular to the ridge direction.
+            map_x = (
+                x
+                - np.sin(angle) * distance[None, :]
+                + np.cos(angle) * across[:, None]
+            ).astype(np.float32)
+
+            map_y = (
+                y
+                + np.cos(angle) * distance[None, :]
+                + np.sin(angle) * across[:, None]
+            ).astype(np.float32)
+
+            samples = cv2.remap(
+                image_float,
+                map_x,
+                map_y,
+                cv2.INTER_LINEAR,
+                borderMode=cv2.BORDER_REFLECT_101
+            )
+
+            # Average samples along the ridges to obtain a 1D profile.
+            profile = np.mean(samples, axis=0)
+
+            # Smooth the profile to reduce small intensity fluctuations.
+            profile = cv2.GaussianBlur(
+                profile[None, :], (5, 1), sigmaX=1
+            ).ravel()
+
+            # Find local minima corresponding approximately to dark ridges.
+            minima = np.where(
+                (profile[1:-1] < profile[:-2])
+                & (profile[1:-1] <= profile[2:])
+            )[0] + 1
+
+            # Measure distances between consecutive detected ridges.
+            spacings = np.diff(minima)
+
+            # Keep only distances within the expected ridge spacing range.
+            valid_spacings = spacings[
+                (spacings >= min_wavelength)
+                & (spacings <= max_wavelength)
+            ]
+
+            # Estimate frequency only when enough valid distances exist.
+            if len(valid_spacings) >= 2:
+                frequency[y0:y1, x0:x1] = (
+                    1.0 / np.mean(valid_spacings)
+                )
+
+    return frequency

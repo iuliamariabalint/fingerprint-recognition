@@ -2,74 +2,102 @@
 import matplotlib.pyplot as plt
 import numpy as np
 from algorithm.preprocessing import (
-    load_fingerprint, 
-    normalize_fingerprint, 
-    segment_fingerprint,
-    estimate_ridge_orientation
+load_fingerprint, 
+normalize_fingerprint, 
+segment_fingerprint,
+estimate_ridge_orientation,
+estimate_ridge_frequency,
 )
 
 def main():
-    # Load and normalize a fingerprint from FVC2002 DB1_B.
-    image = load_fingerprint("fingerprint-recognition/dataset/DB1_B/102_1.tif")
-    normalized = normalize_fingerprint(image)
+	# Load and normalize a fingerprint from FVC2002 DB1_B.
+	image = load_fingerprint("fingerprint-recognition/dataset/DB1_B/102_1.tif")
+	normalized = normalize_fingerprint(image)
 
-    # Generate the binary mask of the fingerprint region.
-    roi_mask = segment_fingerprint(normalized)
+	# Generate the binary mask of the fingerprint region.
+	roi_mask = segment_fingerprint(normalized)
 
-    # Preserve the fingerprint region and replace the background with white.
-    segmented = np.where(
-        roi_mask > 0, normalized, 255
-    ).astype(np.uint8)
+	# Preserve the fingerprint region and replace the background with white.
+	segmented = np.where(
+			roi_mask > 0, normalized, 255
+	).astype(np.uint8)
 
-    # Estimate the local orientation of fingerprint ridges.
-    orientation = estimate_ridge_orientation(normalized)
+	# Estimate the local orientation of fingerprint ridges.
+	orientation = estimate_ridge_orientation(normalized)
 
-    # Display the intermediate preprocessing results.
-    fig, axes = plt.subplots(2, 3, figsize=(15, 9))
-    axes = axes.ravel()
+	# Estimate local ridge frequency using the orientation and ROI mask.
+	frequency = estimate_ridge_frequency(
+			normalized, roi_mask, orientation
+	)
+	# Display the intermediate preprocessing results.
+	fig, axes = plt.subplots(2, 3, figsize=(15, 9))
+	axes = axes.ravel()
 
-    images = [image, normalized, roi_mask, segmented]
-    titles = [
-        "Original Image",
-        "Normalized Image",
-        "ROI Mask",
-        "Segmented Fingerprint"
-    ]
+	images = [image, normalized, roi_mask, segmented]
+	titles = [
+		"Original Image",
+		"Normalized Image",
+		"ROI Mask",
+		"Segmented Fingerprint"
+	]
 
-    for ax, img, title in zip(axes, images, titles):
-        ax.imshow(img, cmap="gray", vmin=0, vmax=255)
-        ax.set_title(title)
+	for ax, img, title in zip(axes, images, titles):
+		ax.imshow(img, cmap="gray", vmin=0, vmax=255)
+		ax.set_title(title)
 
-    # Visualize local ridge orientations over the normalized image.
-    axes[4].imshow(normalized, cmap="gray", vmin=0, vmax=255)
-    axes[4].set_title("Local Ridge Orientation")
+	# Visualize local ridge orientations over the normalized image.
+	axes[4].imshow(normalized, cmap="gray", vmin=0, vmax=255)
+	axes[4].set_title("Local Ridge Orientation")
 
-    height, width = normalized.shape
+	height, width = normalized.shape
 
-    # Draw orientation lines every 16 pixels inside the fingerprint ROI.
-    for y in range(8, height, 16):
-        for x in range(8, width, 16):
-            if roi_mask[y, x] > 0:
-                angle = orientation[y, x]
+	# Draw orientation lines every 16 pixels inside the fingerprint ROI.
+	for y in range(8, height, 16):
+		for x in range(8, width, 16):
+			if roi_mask[y, x] > 0:
+				angle = orientation[y, x]
 
-                dx = 6 * np.cos(angle)
-                dy = 6 * np.sin(angle)
+				dx = 6 * np.cos(angle)
+				dy = 6 * np.sin(angle)
 
-                axes[4].plot(
-                    [x - dx, x + dx],
-                    [y - dy, y + dy],
-                    color="red",
-                    linewidth=1
-                )
+				axes[4].plot(
+					[x - dx, x + dx],
+					[y - dy, y + dy],
+					color="red",
+					linewidth=1
+				)
 
-    # Hide the unused subplot.
-    axes[5].axis("off")
+	# Display the local ridge frequency in the sixth subplot.
+	axes[5].imshow(normalized, cmap="gray", vmin=0, vmax=255)
 
-    for ax in axes[:5]:
-        ax.axis("off")
+	# Hide regions where the frequency could not be estimated.
+	frequency_display = np.ma.masked_where(
+		(roi_mask == 0) | (frequency == 0),
+		frequency
+	)
 
-    plt.tight_layout()
-    plt.show()
-    
+	frequency_plot = axes[5].imshow(
+		frequency_display,
+		cmap="viridis",
+		vmin=1 / 18,
+		vmax=1 / 5,
+		alpha=0.8
+	)
+
+	axes[5].set_title("Local Ridge Frequency")
+
+	fig.colorbar(
+		frequency_plot,
+		ax=axes[5],
+		fraction=0.046,
+		pad=0.04
+	)
+
+	for ax in axes:
+			ax.axis("off")
+
+	plt.tight_layout()
+	plt.show()
+
 if __name__ == "__main__":
-    main()
+	main()
