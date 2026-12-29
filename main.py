@@ -15,7 +15,8 @@ load_fingerprint,
 from algorithm.minutiae import (
     extract_minutiae,
     filter_minutiae_by_roi,
-    filter_minutiae_by_proximity
+    filter_minutiae_by_proximity,
+    filter_minutiae_by_short_ridges
 )
 
 def main():
@@ -68,11 +69,18 @@ def main():
 		min_distance=8.0
 	)
 
-	# Compare the number of minutiae after each filtering stage.
+	# Remove ridge endings associated with short ridge fragments.
+	short_ridge_filtered_minutiae = filter_minutiae_by_short_ridges(
+		proximity_filtered_minutiae,
+		skeleton,
+		min_length=12.0
+	)
+
 	print("Raw minutiae:", len(minutiae))
 	print("ROI-filtered minutiae:", len(filtered_minutiae))
 	print("Proximity-filtered minutiae:", len(proximity_filtered_minutiae))
-	print("Removed by proximity:",len(filtered_minutiae) - len(proximity_filtered_minutiae))
+	print("Short-ridge-filtered minutiae:", len(short_ridge_filtered_minutiae))
+	print("Removed by short ridge filtering:",len(proximity_filtered_minutiae) - len(short_ridge_filtered_minutiae))
 
 	# Display the intermediate preprocessing results.
 	fig, axes = plt.subplots(3, 3, figsize=(15, 14))
@@ -161,12 +169,14 @@ def main():
 	plt.tight_layout()
 
 	# Compare minutiae before and after each filtering stage.
-	fig2, axes2 = plt.subplots(1, 3, figsize=(18, 7))
+	fig2, axes2 = plt.subplots(2, 2, figsize=(14, 12))
+	axes2 = axes2.ravel()
 
 	results = [
 		(minutiae, "Raw Minutiae"),
 		(filtered_minutiae, "ROI-Filtered Minutiae"),
-		(proximity_filtered_minutiae, "Proximity-Filtered Minutiae")
+		(proximity_filtered_minutiae, "Proximity-Filtered Minutiae"),
+		(short_ridge_filtered_minutiae, "Short-Ridge-Filtered Minutiae")
 	]
 
 	for ax, (points, title) in zip(axes2, results):

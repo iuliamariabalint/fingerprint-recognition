@@ -170,3 +170,88 @@ def filter_minutiae_by_proximity(
             filtered_minutiae.append(minutia)
 
     return filtered_minutiae
+
+def filter_minutiae_by_short_ridges(
+    minutiae: list[Minutia],
+    skeleton: np.ndarray,
+    min_length: float = 12.0
+) -> list[Minutia]:
+    """Remove ridge endings associated with short ridge segments."""
+
+    if skeleton.ndim != 2:
+        raise ValueError("Expected a two-dimensional skeleton image.")
+
+    if min_length < 0:
+        raise ValueError("Minimum ridge length cannot be negative.")
+
+    # Convert the skeleton into a binary ridge map.
+    ridges = skeleton > 0
+    height, width = ridges.shape
+
+    filtered_minutiae = []
+
+    for minutia in minutiae:
+        # Keep bifurcations unchanged at this filtering stage.
+        if minutia.kind != "ending":
+            filtered_minutiae.append(minutia)
+            continue
+
+        # Ignore invalid minutiae outside the skeleton.
+        if not (
+            0 <= minutia.x < width
+            and 0 <= minutia.y < height
+            and ridges[minutia.y, minutia.x]
+        ):
+            continue
+
+        # Start tracing the ridge from its detected ending.
+        current = (minutia.y, minutia.x)
+        previous = None
+        visited = {current}
+        ridge_length = 0.0
+
+        # Follow the ridge until it becomes long enough or reaches a junction.
+        while ridge_length < min_length:
+            y, x = current
+            neighbors = []
+
+            # Find connected ridge pixels in the 8-neighborhood.
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+
+                    ny, nx = y + dy, x + dx
+
+                    if (
+                        0 <= ny < height
+                        and 0 <= nx < width
+                        and ridges[ny, nx]
+                        and (ny, nx) != previous
+                    ):
+                        neighbors.append((ny, nx))
+
+            # Stop at another ending, a junction, or an ambiguous connection.
+            if len(neighbors) != 1:
+                break
+
+            next_pixel = neighbors[0]
+
+            if next_pixel in visited:
+                break
+
+            # Accumulate the distance along the skeleton.
+            ridge_length += np.hypot(
+                next_pixel[0] - y,
+                next_pixel[1] - x
+            )
+
+            previous = current
+            current = next_pixel
+            visited.add(current)
+
+        # Keep endings whose traced ridge length reaches the minimum.
+        if ridge_length >= min_length:
+            filtered_minutiae.append(minutia)
+
+    return filtered_minutiae
