@@ -52,3 +52,62 @@ def normalize_fingerprint(
     normalized = np.clip(normalized, 0, 255)
 
     return normalized.astype(np.uint8)
+
+
+def segment_fingerprint(
+    image: np.ndarray,
+    window_size: int = 16,
+    std_threshold: float = 15.0
+) -> np.ndarray:
+    """Create a binary ROI mask using local intensity variation."""
+
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    # Convert the image to floating point for local statistical calculations.
+    image_float = image.astype(np.float32)
+
+    # Calculate the local mean and mean squared intensity.
+    local_mean = cv2.blur(
+        image_float, (window_size, window_size)
+    )
+    local_mean_squared = cv2.blur(
+        image_float ** 2, (window_size, window_size)
+    )
+
+    # Compute local standard deviation to distinguish ridges from background.
+    local_variance = np.maximum(
+        local_mean_squared - local_mean ** 2, 0
+    )
+    local_std = np.sqrt(local_variance)
+
+    # Create a binary mask based on the local intensity variation.
+    mask = (local_std > std_threshold).astype(np.uint8) * 255
+
+    # Create an elliptical kernel for morphological operations.
+    kernel = cv2.getStructuringElement(
+        cv2.MORPH_ELLIPSE, (21, 21)
+    )
+
+    # Remove small noise regions and close gaps in the fingerprint area.
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+
+    # Find the contours of the remaining foreground regions.
+    contours, _ = cv2.findContours(
+        mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+    )
+
+    if not contours:
+        raise ValueError("No fingerprint region detected.")
+
+    # Keep the largest detected region as the fingerprint ROI.
+    roi_mask = np.zeros_like(mask)
+    largest_contour = max(contours, key=cv2.contourArea)
+
+    # Fill the selected contour to produce the final binary ROI mask.
+    cv2.drawContours(
+        roi_mask, [largest_contour], -1, 255, cv2.FILLED
+    )
+
+    return roi_mask
