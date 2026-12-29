@@ -12,7 +12,10 @@ load_fingerprint,
 	binarize_fingerprint,
 	skeletonize_fingerprint
 )
-from algorithm.minutiae import extract_minutiae
+from algorithm.minutiae import (
+    extract_minutiae,
+    filter_minutiae_by_roi
+)
 
 def main():
 	# Load and normalize a fingerprint from FVC2002 DB1_B.
@@ -57,6 +60,14 @@ def main():
 	print("Ridge bifurcations:", len(bifurcations))
 	print("Total minutiae:", len(minutiae))
 
+	# Remove minutiae located too close to the ROI boundary.
+	filtered_minutiae = filter_minutiae_by_roi(
+		minutiae, roi_mask
+	)
+
+	print("Raw minutiae:", len(minutiae))
+	print("Filtered minutiae:", len(filtered_minutiae))
+	print("Removed minutiae:", len(minutiae) - len(filtered_minutiae))
 	# Display the intermediate preprocessing results.
 	fig, axes = plt.subplots(3, 3, figsize=(15, 14))
 	axes = axes.ravel()
@@ -143,38 +154,49 @@ def main():
 
 	plt.tight_layout()
 
-	# Display the extracted minutiae over the skeletonized fingerprint.
-	fig2, ax = plt.subplots(figsize=(8, 8))
+	# Compare raw and ROI-filtered minutiae.
+	fig2, axes2 = plt.subplots(1, 2, figsize=(14, 7))
 
-	ax.imshow(
-		skeleton,
-		cmap="gray",
-		vmin=0,
-		vmax=255,
-		interpolation="nearest"
-	)
+	results = [
+		(minutiae, "Raw Minutiae"),
+		(filtered_minutiae, "ROI-Filtered Minutiae")
+	]
 
-	# Mark ridge endings with red circles.
-	ax.scatter(
-		[m.x for m in endings],
-		[m.y for m in endings],
-		color="red",
-		s=18,
-		label="Ridge Endings"
-	)
+	for ax, (points, title) in zip(axes2, results):
+		# Display the skeletonized fingerprint.
+		ax.imshow(
+			skeleton,
+			cmap="gray",
+			vmin=0,
+			vmax=255,
+			interpolation="nearest"
+		)
 
-	# Mark bifurcations with blue circles.
-	ax.scatter(
-		[m.x for m in bifurcations],
-		[m.y for m in bifurcations],
-		color="deepskyblue",
-		s=18,
-		label="Ridge Bifurcations"
-	)
+		# Separate ridge endings and bifurcations.
+		endings = [m for m in points if m.kind == "ending"]
+		bifurcations = [m for m in points if m.kind == "bifurcation"]
 
-	ax.set_title("Extracted Minutiae - Crossing Number")
-	ax.legend()
-	ax.axis("off")
+		# Mark ridge endings with red circles.
+		ax.scatter(
+			[m.x for m in endings],
+			[m.y for m in endings],
+			color="red",
+			s=18,
+			label="Ridge Endings"
+		)
+
+		# Mark bifurcations with blue circles.
+		ax.scatter(
+			[m.x for m in bifurcations],
+			[m.y for m in bifurcations],
+			color="deepskyblue",
+			s=18,
+			label="Ridge Bifurcations"
+		)
+
+		ax.set_title(f"{title} ({len(points)})")
+		ax.legend(loc="lower left")
+		ax.axis("off")
 
 	fig2.tight_layout()
 	plt.show()

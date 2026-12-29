@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 import numpy as np
+import cv2
 
 
 @dataclass(frozen=True)
@@ -90,3 +91,44 @@ def extract_minutiae(
         )
 
     return minutiae
+
+
+def filter_minutiae_by_roi(
+    minutiae: list[Minutia],
+    roi_mask: np.ndarray,
+    min_distance: float = 15.0
+) -> list[Minutia]:
+    """Remove minutiae located too close to the fingerprint ROI boundary."""
+
+    if roi_mask.ndim != 2:
+        raise ValueError("Expected a two-dimensional ROI mask.")
+
+    if min_distance < 0:
+        raise ValueError("Minimum distance cannot be negative.")
+
+    # Convert the ROI mask into binary foreground and background values.
+    binary_mask = (roi_mask > 0).astype(np.uint8)
+
+    # Add a black border to also consider the image boundaries.
+    padded_mask = np.pad(
+        binary_mask, 1, mode="constant", constant_values=0
+    )
+
+    # Calculate the distance of each ROI pixel to the nearest background pixel.
+    distance_map = cv2.distanceTransform(
+        padded_mask,
+        cv2.DIST_L2,
+        cv2.DIST_MASK_5
+    )[1:-1, 1:-1]
+
+    height, width = roi_mask.shape
+
+    # Keep only minutiae located sufficiently far from the ROI boundary.
+    filtered_minutiae = [
+        m for m in minutiae
+        if 0 <= m.x < width
+        and 0 <= m.y < height
+        and distance_map[m.y, m.x] >= min_distance
+    ]
+
+    return filtered_minutiae
