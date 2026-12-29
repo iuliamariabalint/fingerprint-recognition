@@ -64,3 +64,70 @@ def align_template(
         )
 
     return aligned_template
+
+
+def match_minutiae(
+    aligned_template: list[AlignedMinutia],
+    reference_template: list[Minutia],
+    distance_threshold: float = 15.0,
+    angle_threshold: float = np.deg2rad(20)
+) -> list[tuple[int, int]]:
+    """Find one-to-one correspondences between aligned minutiae."""
+
+    if distance_threshold <= 0 or angle_threshold <= 0:
+        raise ValueError("Matching thresholds must be positive.")
+
+    candidates = []
+
+    # Compare every aligned minutia with every reference minutia.
+    for i, input_minutia in enumerate(aligned_template):
+        for j, reference_minutia in enumerate(reference_template):
+
+            # Only minutiae of the same type can match.
+            if input_minutia.kind != reference_minutia.kind:
+                continue
+
+            # Calculate the Euclidean distance between minutiae.
+            distance = np.hypot(
+                input_minutia.x - reference_minutia.x,
+                input_minutia.y - reference_minutia.y
+            )
+
+            if distance > distance_threshold:
+                continue
+
+            # Calculate the angular difference modulo pi.
+            # Ridge orientations are equivalent every 180 degrees.
+            angle_difference = abs(
+                (input_minutia.theta - reference_minutia.theta
+                 + np.pi / 2) % np.pi - np.pi / 2
+            )
+
+            if angle_difference > angle_threshold:
+                continue
+
+            # Rank candidate pairs by normalized geometric difference.
+            cost = (
+                distance / distance_threshold
+                + angle_difference / angle_threshold
+            )
+
+            candidates.append((cost, i, j))
+
+    # Process the most similar candidate pairs first.
+    candidates.sort()
+
+    matched_input = set()
+    matched_reference = set()
+    matches = []
+
+    for _, i, j in candidates:
+        # Ensure each minutia is used in at most one correspondence.
+        if i in matched_input or j in matched_reference:
+            continue
+
+        matches.append((i, j))
+        matched_input.add(i)
+        matched_reference.add(j)
+
+    return matches

@@ -4,7 +4,11 @@ import numpy as np
 
 from algorithm.minutiae import Minutia
 from algorithm.matching import align_template
-
+from algorithm.matching import (
+    AlignedMinutia,
+    align_template,
+    match_minutiae
+)
 
 class TestGeometricAlignment(unittest.TestCase):
 
@@ -46,6 +50,61 @@ class TestGeometricAlignment(unittest.TestCase):
             np.deg2rad(30)
         )
 
+class TestMinutiaeCorrespondence(unittest.TestCase):
+
+    def test_one_to_one_matching(self):
+        # Two input endings compete for the same reference minutia.
+        aligned = [
+            AlignedMinutia(100, 100, 0.0, "ending"),
+            AlignedMinutia(103, 100, 0.0, "ending"),
+            AlignedMinutia(200, 200, 0.5, "bifurcation")
+        ]
+
+        reference = [
+            Minutia(101, 100, 0.0, "ending"),
+            Minutia(200, 201, 0.5, "bifurcation")
+        ]
+
+        matches = match_minutiae(aligned, reference)
+
+        # Each reference minutia can be matched only once.
+        self.assertEqual(len(matches), 2)
+        self.assertEqual(matches, [(0, 0), (2, 1)])
+
+    def test_orientation_wraparound(self):
+        # Orientations of 179 and 1 degrees differ by only 2 degrees.
+        aligned = [
+            AlignedMinutia(
+                100, 100, np.deg2rad(179), "ending"
+            )
+        ]
+
+        reference = [
+            Minutia(
+                101, 100, np.deg2rad(1), "ending"
+            )
+        ]
+
+        matches = match_minutiae(
+            aligned,
+            reference,
+            angle_threshold=np.deg2rad(5)
+        )
+
+        self.assertEqual(len(matches), 1)
+
+    def test_different_types_do_not_match(self):
+        aligned = [
+            AlignedMinutia(100, 100, 0.0, "ending")
+        ]
+
+        reference = [
+            Minutia(100, 100, 0.0, "bifurcation")
+        ]
+
+        matches = match_minutiae(aligned, reference)
+
+        self.assertEqual(len(matches), 0)
 
 if __name__ == "__main__":
     unittest.main()
