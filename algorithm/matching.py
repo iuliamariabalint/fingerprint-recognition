@@ -14,7 +14,6 @@ class AlignedMinutia:
     theta: float
     kind: str
 
-
 def align_template(
     template: list[Minutia],
     input_anchor: Minutia,
@@ -65,64 +64,92 @@ def align_template(
 
     return aligned_template
 
-
 def match_minutiae(
     aligned_template: list[AlignedMinutia],
     reference_template: list[Minutia],
     distance_threshold: float = 15.0,
     angle_threshold: float = np.deg2rad(20)
 ) -> list[tuple[int, int]]:
-    """Find one-to-one correspondences between aligned minutiae."""
+    """Find one-to-one minutiae correspondences using vectorized calculations."""
 
     if distance_threshold <= 0 or angle_threshold <= 0:
         raise ValueError("Matching thresholds must be positive.")
 
-    candidates = []
+    if not aligned_template or not reference_template:
+        return []
 
-    # Compare every aligned minutia with every reference minutia.
-    for i, input_minutia in enumerate(aligned_template):
-        for j, reference_minutia in enumerate(reference_template):
+    # Extract minutiae positions, orientations and types into NumPy arrays.
+    input_positions = np.array(
+        [(m.x, m.y) for m in aligned_template],
+        dtype=np.float64
+    )
+    reference_positions = np.array(
+        [(m.x, m.y) for m in reference_template],
+        dtype=np.float64
+    )
 
-            # Only minutiae of the same type can match.
-            if input_minutia.kind != reference_minutia.kind:
-                continue
+    input_angles = np.array(
+        [m.theta for m in aligned_template]
+    )
+    reference_angles = np.array(
+        [m.theta for m in reference_template]
+    )
 
-            # Calculate the Euclidean distance between minutiae.
-            distance = np.hypot(
-                input_minutia.x - reference_minutia.x,
-                input_minutia.y - reference_minutia.y
-            )
+    input_types = np.array(
+        [m.kind for m in aligned_template]
+    )
+    reference_types = np.array(
+        [m.kind for m in reference_template]
+    )
 
-            if distance > distance_threshold:
-                continue
+    # Calculate distances between all possible minutiae pairs.
+    differences = (
+        input_positions[:, None, :]
+        - reference_positions[None, :, :]
+    )
+    distances = np.hypot(
+        differences[:, :, 0],
+        differences[:, :, 1]
+    )
 
-            # Calculate the angular difference modulo pi.
-            # Ridge orientations are equivalent every 180 degrees.
-            angle_difference = abs(
-                (input_minutia.theta - reference_minutia.theta
-                 + np.pi / 2) % np.pi - np.pi / 2
-            )
+    # Calculate angular differences modulo pi.
+    angle_differences = np.abs(
+        (input_angles[:, None] - reference_angles[None, :]
+         + np.pi / 2) % np.pi - np.pi / 2
+    )
 
-            if angle_difference > angle_threshold:
-                continue
+    # Identify pairs satisfying type, distance and orientation constraints.
+    valid_pairs = (
+        (input_types[:, None] == reference_types[None, :])
+        & (distances <= distance_threshold)
+        & (angle_differences <= angle_threshold)
+    )
 
-            # Rank candidate pairs by normalized geometric difference.
-            cost = (
-                distance / distance_threshold
-                + angle_difference / angle_threshold
-            )
+    input_indices, reference_indices = np.where(valid_pairs)
 
-            candidates.append((cost, i, j))
+    if len(input_indices) == 0:
+        return []
 
-    # Process the most similar candidate pairs first.
-    candidates.sort()
+    # Rank valid pairs by their normalized geometric difference.
+    costs = (
+        distances[input_indices, reference_indices] / distance_threshold
+        + angle_differences[input_indices, reference_indices] / angle_threshold
+    )
+
+    # Sort by cost, using the indices to resolve equal-cost pairs.
+    sorted_indices = np.lexsort(
+        (reference_indices, input_indices, costs)
+    )
 
     matched_input = set()
     matched_reference = set()
     matches = []
 
-    for _, i, j in candidates:
-        # Ensure each minutia is used in at most one correspondence.
+    # Select pairs greedily, ensuring one-to-one correspondence.
+    for index in sorted_indices:
+        i = int(input_indices[index])
+        j = int(reference_indices[index])
+
         if i in matched_input or j in matched_reference:
             continue
 
@@ -131,7 +158,6 @@ def match_minutiae(
         matched_reference.add(j)
 
     return matches
-
 
 def calculate_similarity_score(
     num_matches: int,
@@ -154,7 +180,6 @@ def calculate_similarity_score(
     score = num_matches ** 2 / (num_input * num_reference)
 
     return float(score)
-
 
 def compare_templates(
     input_template: list[Minutia],
