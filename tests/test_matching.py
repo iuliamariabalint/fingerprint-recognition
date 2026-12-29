@@ -7,7 +7,8 @@ from algorithm.matching import align_template
 from algorithm.matching import (
     AlignedMinutia,
     align_template,
-    match_minutiae
+    match_minutiae,
+    calculate_similarity_score
 )
 
 class TestGeometricAlignment(unittest.TestCase):
@@ -105,6 +106,32 @@ class TestMinutiaeCorrespondence(unittest.TestCase):
         matches = match_minutiae(aligned, reference)
 
         self.assertEqual(len(matches), 0)
+
+class TestSimilarityScore(unittest.TestCase):
+
+    def test_partial_match(self):
+        # Calculate the score for two partially matching templates.
+        score = calculate_similarity_score(20, 30, 25)
+
+        self.assertAlmostEqual(score, 400 / 750)
+
+    def test_perfect_match(self):
+        # Identical template sizes with all minutiae matched.
+        score = calculate_similarity_score(20, 20, 20)
+
+        self.assertEqual(score, 1.0)
+
+    def test_empty_template(self):
+        # An empty template cannot produce a positive similarity score.
+        score = calculate_similarity_score(0, 0, 20)
+
+        self.assertEqual(score, 0.0)
+
+    def test_invalid_match_count(self):
+        # The number of matches cannot exceed either template size.
+        with self.assertRaises(ValueError):
+            calculate_similarity_score(15, 10, 20)
+
 
 if __name__ == "__main__":
     unittest.main()

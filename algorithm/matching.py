@@ -131,3 +131,26 @@ def match_minutiae(
         matched_reference.add(j)
 
     return matches
+
+
+def calculate_similarity_score(
+    num_matches: int,
+    num_input: int,
+    num_reference: int
+) -> float:
+    """Calculate the normalized minutiae matching similarity score."""
+
+    if num_input < 0 or num_reference < 0 or num_matches < 0:
+        raise ValueError("Minutiae counts cannot be negative.")
+
+    if num_matches > min(num_input, num_reference):
+        raise ValueError("Number of matches exceeds template size.")
+
+    # Return zero if one of the templates contains no minutiae.
+    if num_input == 0 or num_reference == 0:
+        return 0.0
+
+    # Normalize the squared number of matches by both template sizes.
+    score = num_matches ** 2 / (num_input * num_reference)
+
+    return float(score)
