@@ -8,7 +8,8 @@ from algorithm.matching import (
     AlignedMinutia,
     align_template,
     match_minutiae,
-    calculate_similarity_score
+    calculate_similarity_score,
+    compare_templates
 )
 
 class TestGeometricAlignment(unittest.TestCase):
@@ -131,6 +132,65 @@ class TestSimilarityScore(unittest.TestCase):
         # The number of matches cannot exceed either template size.
         with self.assertRaises(ValueError):
             calculate_similarity_score(15, 10, 20)
+
+class TestTemplateMatching(unittest.TestCase):
+
+    def test_identical_templates(self):
+        # Identical templates should produce a perfect similarity score.
+        template = [
+            Minutia(100, 100, 0.0, "ending"),
+            Minutia(130, 120, 0.5, "ending"),
+            Minutia(110, 150, 1.0, "bifurcation")
+        ]
+
+        score = compare_templates(template, template)
+
+        self.assertAlmostEqual(score, 1.0)
+
+    def test_rotated_and_translated_templates(self):
+        # Create two templates related by a 30-degree rotation
+        # and a translation.
+        input_template = [
+            Minutia(10, 20, 0.0, "ending"),
+            Minutia(20, 20, 0.0, "ending"),
+            Minutia(10, 40, 0.2, "bifurcation")
+        ]
+
+        rotation = np.deg2rad(30)
+
+        reference_template = [
+            Minutia(100, 110, rotation, "ending"),
+            Minutia(109, 115, rotation, "ending"),
+            Minutia(90, 127, 0.2 + rotation, "bifurcation")
+        ]
+
+        score = compare_templates(
+            input_template,
+            reference_template,
+            distance_threshold=2.0,
+            angle_threshold=np.deg2rad(5)
+        )
+
+        self.assertAlmostEqual(score, 1.0)
+
+    def test_incompatible_minutiae_types(self):
+        # Templates containing only incompatible types cannot match.
+        input_template = [
+            Minutia(100, 100, 0.0, "ending")
+        ]
+
+        reference_template = [
+            Minutia(100, 100, 0.0, "bifurcation")
+        ]
+
+        score = compare_templates(input_template, reference_template)
+
+        self.assertEqual(score, 0.0)
+
+    def test_empty_template(self):
+        score = compare_templates([], [])
+
+        self.assertEqual(score, 0.0)
 
 
 if __name__ == "__main__":

@@ -154,3 +154,59 @@ def calculate_similarity_score(
     score = num_matches ** 2 / (num_input * num_reference)
 
     return float(score)
+
+
+def compare_templates(
+    input_template: list[Minutia],
+    reference_template: list[Minutia],
+    distance_threshold: float = 15.0,
+    angle_threshold: float = np.deg2rad(20)
+) -> float:
+    """Compare two fingerprint templates using geometric matching."""
+
+    if distance_threshold <= 0 or angle_threshold <= 0:
+        raise ValueError("Matching thresholds must be positive.")
+
+    # Empty templates cannot produce valid minutiae matches.
+    if not input_template or not reference_template:
+        return 0.0
+
+    best_score = 0.0
+
+    # Try all possible anchor pairs of the same minutia type.
+    for input_anchor in input_template:
+        for reference_anchor in reference_template:
+
+            if input_anchor.kind != reference_anchor.kind:
+                continue
+
+            # Align the input template using the selected anchor pair.
+            aligned_template = align_template(
+                input_template,
+                input_anchor,
+                reference_anchor
+            )
+
+            # Find one-to-one correspondences after alignment.
+            matches = match_minutiae(
+                aligned_template,
+                reference_template,
+                distance_threshold,
+                angle_threshold
+            )
+
+            # Calculate the similarity score for this alignment.
+            score = calculate_similarity_score(
+                len(matches),
+                len(input_template),
+                len(reference_template)
+            )
+
+            # Keep the highest score across all tested alignments.
+            best_score = max(best_score, score)
+
+            # A perfect score cannot be improved.
+            if best_score == 1.0:
+                return best_score
+
+    return best_score
