@@ -10,7 +10,8 @@ from algorithm.matching import (
     match_minutiae,
     calculate_similarity_score,
     compare_templates,
-    verify_templates
+    verify_templates,
+    identify_template
 )
 
 class TestGeometricAlignment(unittest.TestCase):
@@ -224,6 +225,75 @@ class TestFingerprintVerification(unittest.TestCase):
         self.assertFalse(accepted)
         self.assertEqual(score, 0.0)
 
+class TestFingerprintIdentification(unittest.TestCase):
+
+    def test_identify_correct_finger(self):
+        # Create a fingerprint template with distinct minutiae.
+        input_template = [
+            Minutia(100, 100, 0.0, "ending"),
+            Minutia(130, 120, 0.5, "ending"),
+            Minutia(110, 150, 1.0, "bifurcation")
+        ]
+
+        # Provide two reference templates with different minutiae types.
+        references = {
+            "102": [
+                Minutia(200, 200, 0.0, "bifurcation")
+            ],
+            "101": input_template
+        }
+
+        identity, score = identify_template(
+            input_template,
+            references,
+            threshold=0.095202
+        )
+
+        self.assertEqual(identity, "101")
+        self.assertAlmostEqual(score, 1.0)
+
+    def test_unknown_fingerprint(self):
+        # No reference contains a compatible minutia type.
+        input_template = [
+            Minutia(100, 100, 0.0, "ending")
+        ]
+
+        references = {
+            "102": [
+                Minutia(100, 100, 0.0, "bifurcation")
+            ]
+        }
+
+        identity, score = identify_template(
+            input_template,
+            references,
+            threshold=0.095202
+        )
+
+        self.assertIsNone(identity)
+        self.assertEqual(score, 0.0)
+
+    def test_empty_reference_collection(self):
+        input_template = [
+            Minutia(100, 100, 0.0, "ending")
+        ]
+
+        identity, score = identify_template(
+            input_template,
+            {},
+            threshold=0.095202
+        )
+
+        self.assertIsNone(identity)
+        self.assertEqual(score, 0.0)
+
+    def test_invalid_threshold(self):
+        with self.assertRaises(ValueError):
+            identify_template(
+                [],
+                {},
+                threshold=1.5
+            )
 
 if __name__ == "__main__":
     unittest.main()

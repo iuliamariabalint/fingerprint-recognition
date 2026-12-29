@@ -228,3 +228,43 @@ def verify_templates(
     accepted = score >= threshold
 
     return accepted, score
+
+def identify_template(
+    input_template: list[Minutia],
+    reference_templates: dict[str, list[Minutia]],
+    threshold: float
+) -> tuple[str | None, float]:
+    """Identify a fingerprint against multiple enrolled templates."""
+
+    if not 0 <= threshold <= 1:
+        raise ValueError("Identification threshold must be between 0 and 1.")
+
+    # An empty input or reference collection cannot be identified.
+    if not input_template or not reference_templates:
+        return None, 0.0
+
+    best_identity = None
+    best_score = 0.0
+
+    # Compare the input fingerprint against each reference template.
+    for identity, reference_template in reference_templates.items():
+
+        # Ignore reference templates without extracted minutiae.
+        if not reference_template:
+            continue
+
+        score = compare_templates(
+            input_template,
+            reference_template
+        )
+
+        # Keep the identity with the highest similarity score.
+        if best_identity is None or score > best_score:
+            best_identity = identity
+            best_score = score
+
+    # Report an unknown identity if no valid match reaches the threshold.
+    if best_identity is None or best_score < threshold:
+        return None, best_score
+
+    return best_identity, best_score
