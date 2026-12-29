@@ -4,10 +4,9 @@ import numpy as np
 from algorithm.preprocessing import (
     load_fingerprint, 
     normalize_fingerprint, 
-    segment_fingerprint
+    segment_fingerprint,
+    estimate_ridge_orientation
 )
-
-
 
 def main():
     # Load and normalize a fingerprint from FVC2002 DB1_B.
@@ -22,8 +21,12 @@ def main():
         roi_mask > 0, normalized, 255
     ).astype(np.uint8)
 
-    # Display the results of each preprocessing stage.
-    fig, axes = plt.subplots(1, 4, figsize=(14, 4))
+    # Estimate the local orientation of fingerprint ridges.
+    orientation = estimate_ridge_orientation(normalized)
+
+    # Display the intermediate preprocessing results.
+    fig, axes = plt.subplots(2, 3, figsize=(15, 9))
+    axes = axes.ravel()
 
     images = [image, normalized, roi_mask, segmented]
     titles = [
@@ -36,11 +39,37 @@ def main():
     for ax, img, title in zip(axes, images, titles):
         ax.imshow(img, cmap="gray", vmin=0, vmax=255)
         ax.set_title(title)
+
+    # Visualize local ridge orientations over the normalized image.
+    axes[4].imshow(normalized, cmap="gray", vmin=0, vmax=255)
+    axes[4].set_title("Local Ridge Orientation")
+
+    height, width = normalized.shape
+
+    # Draw orientation lines every 16 pixels inside the fingerprint ROI.
+    for y in range(8, height, 16):
+        for x in range(8, width, 16):
+            if roi_mask[y, x] > 0:
+                angle = orientation[y, x]
+
+                dx = 6 * np.cos(angle)
+                dy = 6 * np.sin(angle)
+
+                axes[4].plot(
+                    [x - dx, x + dx],
+                    [y - dy, y + dy],
+                    color="red",
+                    linewidth=1
+                )
+
+    # Hide the unused subplot.
+    axes[5].axis("off")
+
+    for ax in axes[:5]:
         ax.axis("off")
 
     plt.tight_layout()
     plt.show()
-
-
+    
 if __name__ == "__main__":
     main()

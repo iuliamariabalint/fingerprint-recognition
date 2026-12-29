@@ -111,3 +111,44 @@ def segment_fingerprint(
     )
 
     return roi_mask
+
+
+def estimate_ridge_orientation(
+    image: np.ndarray,
+    window_size: int = 16
+) -> np.ndarray:
+    """Estimate local ridge orientation using Sobel image gradients."""
+
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    if window_size <= 0:
+        raise ValueError("Window size must be positive.")
+
+    # Convert the image to floating point for gradient calculations.
+    image_float = image.astype(np.float32)
+
+    # Compute horizontal and vertical intensity gradients using Sobel filters.
+    grad_x = cv2.Sobel(image_float, cv2.CV_32F, 1, 0, ksize=3)
+    grad_y = cv2.Sobel(image_float, cv2.CV_32F, 0, 1, ksize=3)
+
+    # Calculate local averages of squared gradients and their product.
+    gx2 = cv2.boxFilter(
+        grad_x ** 2, -1, (window_size, window_size)
+    )
+    gy2 = cv2.boxFilter(
+        grad_y ** 2, -1, (window_size, window_size)
+    )
+    gxy = cv2.boxFilter(
+        grad_x * grad_y, -1, (window_size, window_size)
+    )
+
+    # Estimate the ridge direction, perpendicular to the image gradient.
+    orientation = 0.5 * np.arctan2(
+        2 * gxy, gx2 - gy2
+    ) + np.pi / 2
+
+    # Restrict orientations to [0, pi), since ridges have no arrow direction.
+    orientation = np.mod(orientation, np.pi)
+
+    return orientation
