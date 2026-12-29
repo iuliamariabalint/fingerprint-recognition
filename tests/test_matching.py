@@ -9,7 +9,8 @@ from algorithm.matching import (
     align_template,
     match_minutiae,
     calculate_similarity_score,
-    compare_templates
+    compare_templates,
+    verify_templates
 )
 
 class TestGeometricAlignment(unittest.TestCase):
@@ -190,6 +191,37 @@ class TestTemplateMatching(unittest.TestCase):
     def test_empty_template(self):
         score = compare_templates([], [])
 
+        self.assertEqual(score, 0.0)
+
+class TestFingerprintVerification(unittest.TestCase):
+
+    def test_accept_identical_templates(self):
+        template = [
+            Minutia(100, 100, 0.0, "ending"),
+            Minutia(130, 120, 0.5, "bifurcation")
+        ]
+
+        accepted, score = verify_templates(
+            template, template, threshold=0.095202
+        )
+
+        self.assertTrue(accepted)
+        self.assertAlmostEqual(score, 1.0)
+
+    def test_reject_incompatible_templates(self):
+        input_template = [
+            Minutia(100, 100, 0.0, "ending")
+        ]
+
+        reference_template = [
+            Minutia(100, 100, 0.0, "bifurcation")
+        ]
+
+        accepted, score = verify_templates(
+            input_template, reference_template, threshold=0.095202
+        )
+
+        self.assertFalse(accepted)
         self.assertEqual(score, 0.0)
 
 

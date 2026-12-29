@@ -210,3 +210,21 @@ def compare_templates(
                 return best_score
 
     return best_score
+
+def verify_templates(
+    input_template: list[Minutia],
+    reference_template: list[Minutia],
+    threshold: float
+) -> tuple[bool, float]:
+    """Verify whether two fingerprint templates match."""
+
+    if not 0 <= threshold <= 1:
+        raise ValueError("Verification threshold must be between 0 and 1.")
+
+    # Calculate the similarity between the two fingerprint templates.
+    score = compare_templates(input_template, reference_template)
+
+    # Accept the claimed identity if the score reaches the threshold.
+    accepted = score >= threshold
+
+    return accepted, score
