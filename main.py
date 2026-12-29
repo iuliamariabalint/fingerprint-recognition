@@ -3,11 +3,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 from algorithm.preprocessing import (
 load_fingerprint, 
-normalize_fingerprint, 
-segment_fingerprint,
-estimate_ridge_orientation,
-estimate_ridge_frequency,
-enhance_fingerprint
+	normalize_fingerprint, 
+	segment_fingerprint,
+	estimate_ridge_orientation,
+	estimate_ridge_frequency,
+	enhance_fingerprint,
+	binarize_fingerprint,
 )
 
 def main():
@@ -35,6 +36,9 @@ def main():
 	enhanced = enhance_fingerprint(
 		normalized, roi_mask, orientation, frequency
 	)
+
+	# Convert the enhanced fingerprint into a binary ridge map.
+	binary = binarize_fingerprint(enhanced, roi_mask)
 
 	# Display the intermediate preprocessing results.
 	fig, axes = plt.subplots(2, 4, figsize=(18, 9))
@@ -103,9 +107,10 @@ def main():
 	axes[6].imshow(enhanced, cmap="gray", vmin=0, vmax=255)
 	axes[6].set_title("Gabor Enhanced Image")
 
-	# Hide the remaining unused subplot.
-	axes[7].axis("off")
-	
+	# Display the binarized fingerprint with white ridges on a black background.
+	axes[7].imshow(binary, cmap="gray", vmin=0, vmax=255)
+	axes[7].set_title("Binarized Fingerprint")
+
 	for ax in axes:
 			ax.axis("off")
 

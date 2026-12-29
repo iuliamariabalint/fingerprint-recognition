@@ -393,3 +393,39 @@ def enhance_fingerprint(
 
     return enhanced
 
+
+def binarize_fingerprint(
+    image: np.ndarray,
+    roi_mask: np.ndarray,
+    block_size: int = 21,
+    c: float = 3.0
+) -> np.ndarray:
+    """Binarize an enhanced fingerprint using adaptive thresholding."""
+
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    if image.shape != roi_mask.shape:
+        raise ValueError("Image and ROI mask must have the same shape.")
+
+    if image.dtype != np.uint8:
+        raise ValueError("Expected an 8-bit grayscale image.")
+
+    if block_size <= 1 or block_size % 2 == 0:
+        raise ValueError("Block size must be odd and greater than 1.")
+
+    # Apply a locally computed Gaussian-weighted threshold.
+    # Invert the result so dark ridges become white foreground pixels.
+    binary = cv2.adaptiveThreshold(
+        image,
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        block_size,
+        c
+    )
+
+    # Remove pixels outside the fingerprint region.
+    binary[roi_mask == 0] = 0
+
+    return binary
