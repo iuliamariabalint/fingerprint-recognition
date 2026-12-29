@@ -21,7 +21,7 @@ from algorithm.minutiae import (
 
 def main():
 	# Load and normalize a fingerprint from FVC2002 DB1_B.
-	image = load_fingerprint("fingerprint-recognition/dataset/DB1_B/102_1.tif")
+	image = load_fingerprint("dataset/DB1_B/102_1.tif")
 	normalized = normalize_fingerprint(image)
 
 	# Generate the binary mask of the fingerprint region.
