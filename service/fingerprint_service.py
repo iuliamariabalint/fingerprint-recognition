@@ -32,6 +32,13 @@ def enroll_fingerprint(
 
     image = load_fingerprint(str(image_path))
     template = generate_template(image)
+    # Prevent duplicate enrollment of the same biometric template.
+    for record_id, enrolled_name, stored_template in get_all_fingerprints(db_path):
+        if template == stored_template:
+            raise ValueError(
+                f"This fingerprint is already enrolled as "
+                f"'{enrolled_name}' (ID: {record_id})."
+            )
 
     return add_fingerprint(name, template, db_path)
 
